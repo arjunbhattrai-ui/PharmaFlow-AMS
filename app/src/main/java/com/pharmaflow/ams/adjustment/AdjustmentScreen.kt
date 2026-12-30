@@ -1,9 +1,11 @@
 package com.pharmaflow.ams.adjustment
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
@@ -13,15 +15,21 @@ import androidx.compose.foundation.layout.statusBarsPadding
 @Composable
 fun AdjustmentScreen(
     onNextClick: (
-        adjustmentNo: String,
         adjustmentDate: String,
         territory: String,
         stockist: String
-    ) -> Unit
+    ) -> Unit,
+    onBack: () -> Unit
 ) {
 
-    var territory by remember { mutableStateOf("") }
-    var stockist by remember { mutableStateOf("") }
+    var territory by rememberSaveable { mutableStateOf("") }
+    var stockist by rememberSaveable { mutableStateOf("") }
+
+    var showLeaveDialog by rememberSaveable { mutableStateOf(false) }
+
+    BackHandler {
+        if (territory.isBlank() && stockist.isBlank()) onBack() else showLeaveDialog = true
+    }
 
     val currentDate = SimpleDateFormat(
         "dd MMM yyyy",
@@ -50,7 +58,7 @@ fun AdjustmentScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             OutlinedTextField(
-                value = "AUTO-000001",
+                value = "Given when saved",
                 onValueChange = {},
                 label = { Text("Adjustment No.") },
                 enabled = false,
@@ -102,12 +110,12 @@ fun AdjustmentScreen(
             Button(
                 onClick = {
                     onNextClick(
-                        "AUTO-000001",
                         currentDate,
-                        territory,
-                        stockist
+                        territory.trim(),
+                        stockist.trim()
                     )
                 },
+                enabled = territory.isNotBlank() && stockist.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
             ) {
@@ -117,5 +125,25 @@ fun AdjustmentScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
         }
+    }
+
+    if (showLeaveDialog) {
+
+        AlertDialog(
+            onDismissRequest = { showLeaveDialog = false },
+            title = { Text("Leave this claim?") },
+            text = { Text("Anything you have not saved as a draft will be lost.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLeaveDialog = false
+                        onBack()
+                    }
+                ) { Text("Leave") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLeaveDialog = false }) { Text("Stay") }
+            }
+        )
     }
 }
