@@ -1,485 +1,528 @@
 package com.pharmaflow.ams.adjustment
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import java.util.Calendar
-import com.pharmaflow.ams.viewmodel.AdjustmentViewModel
+import com.pharmaflow.ams.R
 import com.pharmaflow.ams.data.entity.AdjustmentEntity
 import com.pharmaflow.ams.data.entity.AdjustmentProductEntity
+import com.pharmaflow.ams.date.NepaliDatePickerDialog
+import com.pharmaflow.ams.date.formatAd
+import com.pharmaflow.ams.date.formatBs
+import com.pharmaflow.ams.ui.components.AppScreen
+import com.pharmaflow.ams.ui.components.DetailRow
+import com.pharmaflow.ams.ui.components.FormField
+import com.pharmaflow.ams.ui.components.Section
+import com.pharmaflow.ams.ui.components.UpcomingSection
+import com.pharmaflow.ams.viewmodel.AdjustmentViewModel
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+// Lets the product list survive screen rotation
+private val productListSaver = listSaver<SnapshotStateList<AdjustmentProduct>, Any>(
+    save = { list ->
+        list.flatMap {
+            listOf(it.productName, it.salesQty, it.adjustmentPercent, it.adjustmentQty)
+        }
+    },
+    restore = { saved ->
+        saved.chunked(4).map {
+            AdjustmentProduct(it[0] as String, it[1] as Int, it[2] as Double, it[3] as Int)
+        }.toMutableStateList()
+    }
+)
+
 @Composable
 fun ClaimEntryScreen(
     viewModel: AdjustmentViewModel,
-    adjustmentNo: String,
     adjustmentDate: String,
     territory: String,
-    stockist: String
+    stockist: String,
+    onBack: () -> Unit
 ) {
 
-    var chemist by remember { mutableStateOf("") }
-    var invoiceNo by remember { mutableStateOf("") }
-    var product by remember { mutableStateOf("") }
-    var salesQty by remember { mutableStateOf("") }
-    var adjustmentPercent by remember { mutableStateOf("") }
+    var chemist by rememberSaveable { mutableStateOf("") }
+    var invoiceNo by rememberSaveable { mutableStateOf("") }
+    var invoiceDay by rememberSaveable { mutableStateOf(LocalDate.now().toEpochDay()) }
 
-    val addedProducts = remember {
+    var product by rememberSaveable { mutableStateOf("") }
+    var salesQty by rememberSaveable { mutableStateOf("") }
+    var adjustmentPercent by rememberSaveable { mutableStateOf("") }
+
+    val addedProducts = rememberSaveable(saver = productListSaver) {
         mutableStateListOf<AdjustmentProduct>()
     }
-    var editingIndex by remember {
-        mutableStateOf(-1)
-    }
-    var showDeleteDialog by remember {
-        mutableStateOf(false)
-    }
+    var editingIndex by rememberSaveable { mutableStateOf(-1) }
+    var deleteIndex by rememberSaveable { mutableStateOf(-1) }
 
-    var deleteIndex by remember {
-        mutableStateOf(-1)
-    }
-    var invoiceAttached by remember {
-        mutableStateOf(false)
-    }
-    val calendar = Calendar.getInstance()
+    // Filled in after the first save, so saving again updates the same claim
+    var savedId by rememberSaveable { mutableStateOf(0) }
+    var savedNo by rememberSaveable { mutableStateOf("") }
 
-    var invoiceDay by remember {
-        mutableStateOf(calendar.get(Calendar.DAY_OF_MONTH).toString())
-    }
+    // Errors for empty fields appear only after the matching button is pressed
+    var showClaimErrors by rememberSaveable { mutableStateOf(false) }
+    var showProductErrors by rememberSaveable { mutableStateOf(false) }
 
-    var invoiceMonth by remember {
-        mutableStateOf((calendar.get(Calendar.MONTH) + 1).toString())
-    }
+    val sales = parseSalesQty(salesQty)
+    val percent = parseAdjustmentPercent(adjustmentPercent)
+    val invoiceDate = LocalDate.ofEpochDay(invoiceDay)
 
-    var invoiceYear by remember {
-        mutableStateOf(calendar.get(Calendar.YEAR).toString())
-    }
+    val chemistFocus = remember { FocusRequester() }
+    val productFocus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-    fun adjustmentQty(): Int {
-
-        val sales = salesQty.toIntOrNull() ?: 0
-        val percent = adjustmentPercent.toDoubleOrNull() ?: 0.0
-
-        return ((sales * percent) / 100).toInt()
-
+    fun showMessage(text: String) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(text)
+        }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(
-                start = 16.dp,
-                end = 16.dp,
-                top = 16.dp,
-                bottom = 12.dp
-            )
-    ) {
+    fun resetProductForm() {
+        product = ""
+        salesQty = ""
+        adjustmentPercent = ""
+        editingIndex = -1
+        showProductErrors = false
+    }
 
-        Text(
-            text = "Claim Entry",
-            style = MaterialTheme.typography.headlineSmall
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        OutlinedTextField(
-            value = chemist,
-            onValueChange = { chemist = it },
-            label = { Text("Chemist") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = "Invoice Date",
-            style = MaterialTheme.typography.titleSmall
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-
-            OutlinedTextField(
-                value = invoiceDay,
-                onValueChange = { invoiceDay = it },
-                label = { Text("Day") },
-                modifier = Modifier.weight(1f),
-                singleLine = true
-            )
-
-            OutlinedTextField(
-                value = invoiceMonth,
-                onValueChange = { invoiceMonth = it },
-                label = { Text("Month") },
-                modifier = Modifier.weight(1f),
-                singleLine = true
-            )
-
-            OutlinedTextField(
-                value = invoiceYear,
-                onValueChange = { invoiceYear = it },
-                label = { Text("Year") },
-                modifier = Modifier.weight(1.3f),
-                singleLine = true
-            )
-
+    fun addOrUpdateProduct() {
+        if (product.isBlank() || sales == null || percent == null) {
+            showProductErrors = true
+            return
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-
-        OutlinedTextField(
-            value = invoiceNo,
-            onValueChange = { invoiceNo = it },
-            label = { Text("Invoice No.") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
+        val item = AdjustmentProduct(
+            productName = product.trim(),
+            salesQty = sales,
+            adjustmentPercent = percent,
+            adjustmentQty = calculateAdjustmentQty(sales, percent)
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        if (editingIndex == -1) addedProducts.add(item) else addedProducts[editingIndex] = item
 
-        Text(
-            text = "Product",
-            style = MaterialTheme.typography.titleSmall
-        )
+        resetProductForm()
+        focusManager.clearFocus()
+    }
 
-        Spacer(modifier = Modifier.height(4.dp))
+    fun saveDraft() {
+        val productNotAdded =
+            product.isNotBlank() || salesQty.isNotBlank() || adjustmentPercent.isNotBlank()
 
-        OutlinedTextField(
-            value = product,
-            onValueChange = { product = it },
-            label = { Text("Select Product") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-
-            OutlinedTextField(
-                value = salesQty,
-                onValueChange = { salesQty = it },
-                label = { Text("Sales") },
-                modifier = Modifier.weight(1.3f),
-                singleLine = true
-            )
-
-            OutlinedTextField(
-                value = adjustmentPercent,
-                onValueChange = { adjustmentPercent = it },
-                label = { Text("Adj %") },
-                modifier = Modifier.weight(0.9f),
-                singleLine = true
-            )
-
-            OutlinedTextField(
-                value = adjustmentQty().toString(),
-                onValueChange = {},
-                enabled = false,
-                label = { Text("Adj Qty") },
-                modifier = Modifier.weight(1f),
-                singleLine = true
-            )
-
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Button(
-            onClick = {
-
-                if (
-                    product.isNotBlank() &&
-                    salesQty.isNotBlank() &&
-                    adjustmentPercent.isNotBlank()
-                ) {
-
-                    val item = AdjustmentProduct(
-                        productName = product,
-                        salesQty = salesQty.toInt(),
-                        adjustmentPercent = adjustmentPercent.toDouble(),
-                        adjustmentQty = adjustmentQty()
-                    )
-
-                    if (editingIndex == -1) {
-
-                        addedProducts.add(item)
-
-                    } else {
-
-                        addedProducts[editingIndex] = item
-                        editingIndex = -1
-
-                    }
-
-                    product = ""
-                    salesQty = ""
-                    adjustmentPercent = ""
-
-                }
-
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-
-            Text(
-                if (editingIndex == -1)
-                    "+ Add Product"
-                else
-                    "✔ Update Product"
-            )
-
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-                text = "Added Products",
-        style = MaterialTheme.typography.titleSmall
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-
-            Column(
-                modifier = Modifier.padding(12.dp)
-            ) {
-
-                if (addedProducts.isEmpty()) {
-
-                    Text("No products added yet.")
-
-                } else {
-
-                    addedProducts.forEachIndexed { index, item ->
-
-                        Text(
-                            text = "${index + 1}. ${item.productName}"
-                        )
-
-                        Text(
-                            text = "Sales Qty : ${item.salesQty}"
-                        )
-
-                        Text(
-                            text = "Adj % : ${item.adjustmentPercent}"
-                        )
-
-                        Text(
-                            text = "Adj Qty : ${item.adjustmentQty}"
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-
-                            OutlinedButton(
-                                onClick = {
-
-                                    product = item.productName
-                                    salesQty = item.salesQty.toString()
-                                    adjustmentPercent = item.adjustmentPercent.toString()
-
-                                    editingIndex = index
-
-                                }
-                            ) {
-
-                                Text("✏ Edit")
-
-                            }
-
-                            Button(
-                                onClick = {
-
-                                    deleteIndex = index
-                                    showDeleteDialog = true
-
-                                }
-                            ) {
-
-                                Text("🗑 Delete")
-
-                            }
-
-                        }
-                        if (index != addedProducts.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
-                        }
-                    }
-
-                }
-
+        when {
+            chemist.isBlank() -> {
+                showClaimErrors = true
+                chemistFocus.requestFocus()
+                showMessage("Enter the chemist")
             }
 
-        }
+            productNotAdded -> {
+                productFocus.requestFocus()
+                showMessage(
+                    if (editingIndex == -1) "Add this product first, or clear its fields"
+                    else "Update this product first, or cancel the edit"
+                )
+            }
 
-        Spacer(modifier = Modifier.height(10.dp))
+            addedProducts.isEmpty() -> {
+                productFocus.requestFocus()
+                showMessage("Add at least one product")
+            }
 
-        HorizontalDivider()
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = "Summary",
-            style = MaterialTheme.typography.titleMedium
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = "Total Products : ${addedProducts.size}"
-        )
-
-        Text(
-            text = if (invoiceAttached)
-                "Invoice Attached : Yes ✓"
-            else
-                "Invoice Attached : No ✗"
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OutlinedButton(
-            onClick = { },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("📷 Upload Invoice")
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Button(
-            onClick = {
-
-                val adjustment = AdjustmentEntity(
-                    adjustmentNo = adjustmentNo,
+            else -> viewModel.saveDraft(
+                adjustment = AdjustmentEntity(
+                    id = savedId,
+                    adjustmentNo = savedNo,
                     adjustmentDate = adjustmentDate,
                     hqName = territory,
                     hqCode = territory,
                     stockist = stockist,
-                    chemist = chemist,
-                    invoiceNo = invoiceNo,
-                    invoiceDay = invoiceDay.toIntOrNull() ?: 0,
-                    invoiceMonth = invoiceMonth.toIntOrNull() ?: 0,
-                    invoiceYear = invoiceYear.toIntOrNull() ?: 0,
-                    invoiceImage = if (invoiceAttached) "Attached" else "",
+                    chemist = chemist.trim(),
+                    invoiceNo = invoiceNo.trim(),
+                    // Stored in the international calendar, like drafts from older versions
+                    invoiceDay = invoiceDate.dayOfMonth,
+                    invoiceMonth = invoiceDate.monthValue,
+                    invoiceYear = invoiceDate.year,
+                    invoiceImage = "",
                     status = "DRAFT"
-                )
-
-                val products = addedProducts.map { item ->
-
+                ),
+                products = addedProducts.map { item ->
                     AdjustmentProductEntity(
-                        adjustmentNo = adjustmentNo,
+                        adjustmentNo = savedNo,
                         productName = item.productName,
                         salesQty = item.salesQty,
                         adjustmentPercent = item.adjustmentPercent,
                         adjustmentQty = item.adjustmentQty
                     )
                 }
-
-                viewModel.saveAdjustment(
-                    adjustment = adjustment,
-                    products = products
-                )
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Save Draft")
+            )
         }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Button(
-            onClick = { },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Submit")
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
     }
-    if (showDeleteDialog) {
 
-        AlertDialog(
+    LaunchedEffect(viewModel.saveResult) {
+        val result = viewModel.saveResult ?: return@LaunchedEffect
+        val saved = result.saved
+        if (saved != null) {
+            savedId = saved.id
+            savedNo = saved.adjustmentNo
+            showMessage("Draft saved as ${saved.adjustmentNo}")
+        } else {
+            showMessage("Could not save the draft. Please try again.")
+        }
+        viewModel.saveResultShown()
+    }
 
-            onDismissRequest = {
-                showDeleteDialog = false
-            },
+    // Stay until a running save has been recorded here, or the next claim would pick up its number
+    fun leave() {
+        if (!viewModel.saving && viewModel.saveResult == null) onBack()
+    }
 
-            title = {
-                Text("Delete Product")
-            },
+    BackHandler { leave() }
 
-            text = {
-                Text("Are you sure you want to delete this product?")
-            },
+    AppScreen(
+        title = "Claim entry",
+        onBack = { leave() },
+        snackbarHostState = snackbar,
+        bottomBar = {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${addedProducts.sumOf { it.adjustmentQty.toLong() }}",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                Text(
+                    text = "Total adj. qty",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(
+                onClick = { saveDraft() },
+                enabled = !viewModel.saving
+            ) {
+                Text(if (viewModel.saving) "Saving…" else "Save draft")
+            }
+        }
+    ) {
 
-            confirmButton = {
+        Section {
+            DetailRow("Adjustment no.", savedNo.ifBlank { "Given when saved" })
+            DetailRow("Territory", territory)
+            DetailRow("Stockist", stockist)
+        }
 
-                TextButton(
+        Section(title = "Invoice") {
 
-                    onClick = {
+            FormField(
+                value = chemist,
+                onValueChange = { chemist = it },
+                label = "Chemist",
+                error = if (showClaimErrors && chemist.isBlank()) "Enter the chemist" else null,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Next
+                ),
+                modifier = Modifier.focusRequester(chemistFocus)
+            )
 
-                        if (deleteIndex >= 0) {
+            FormField(
+                value = invoiceNo,
+                onValueChange = { invoiceNo = it },
+                label = "Invoice no. (optional)",
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Characters,
+                    imeAction = ImeAction.Done
+                )
+            )
 
-                            addedProducts.removeAt(deleteIndex)
+            InvoiceDateButton(
+                date = invoiceDate,
+                onDateChange = { invoiceDay = it.toEpochDay() }
+            )
+        }
 
-                            if (editingIndex == deleteIndex) {
-                                editingIndex = -1
-                            }
+        Section(title = if (editingIndex == -1) "Add a product" else "Edit product") {
 
-                        }
+            FormField(
+                value = product,
+                onValueChange = { product = it },
+                label = "Product name",
+                error = if (showProductErrors && product.isBlank()) "Enter the product" else null,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Next
+                ),
+                modifier = Modifier.focusRequester(productFocus)
+            )
 
-                        showDeleteDialog = false
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 
-                    }
+                FormField(
+                    value = salesQty,
+                    onValueChange = { salesQty = it },
+                    label = "Sales qty",
+                    error = when {
+                        sales != null -> null
+                        salesQty.isNotBlank() -> "Whole number above 0"
+                        showProductErrors -> "Enter the quantity"
+                        else -> null
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Next
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
 
-                ) {
-
-                    Text("Delete")
-
-                }
-
-            },
-
-            dismissButton = {
-
-                TextButton(
-
-                    onClick = {
-
-                        showDeleteDialog = false
-
-                    }
-
-                ) {
-
-                    Text("Cancel")
-
-                }
-
+                FormField(
+                    value = adjustmentPercent,
+                    onValueChange = { adjustmentPercent = it },
+                    label = "Adj. %",
+                    error = when {
+                        percent != null -> null
+                        adjustmentPercent.isNotBlank() -> "Above 0, up to 100"
+                        showProductErrors -> "Enter the %"
+                        else -> null
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Done
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
             }
 
+            DetailRow(
+                label = "Adjustment qty",
+                value = if (sales != null && percent != null)
+                    calculateAdjustmentQty(sales, percent).toString()
+                else
+                    "–"
+            )
+
+            FilledTonalButton(
+                onClick = { addOrUpdateProduct() },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (editingIndex == -1) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_add),
+                        contentDescription = null,
+                        modifier = Modifier.size(ButtonDefaults.IconSize)
+                    )
+                    Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                }
+                Text(if (editingIndex == -1) "Add product" else "Update product")
+            }
+
+            if (editingIndex != -1) {
+                TextButton(
+                    onClick = { resetProductForm() },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Cancel edit")
+                }
+            }
+        }
+
+        Section(
+            title = if (addedProducts.isEmpty()) "Products" else "Products (${addedProducts.size})"
+        ) {
+
+            if (addedProducts.isEmpty()) {
+                Text(
+                    text = "Products you add will be listed here.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            addedProducts.forEachIndexed { index, item ->
+
+                if (index > 0) HorizontalDivider()
+
+                ProductRow(
+                    item = item,
+                    onEdit = {
+                        product = item.productName
+                        salesQty = item.salesQty.toString()
+                        adjustmentPercent = formatPercent(item.adjustmentPercent)
+                        editingIndex = index
+                        showProductErrors = false
+                        productFocus.requestFocus()
+                    },
+                    onDelete = { deleteIndex = index }
+                )
+            }
+        }
+
+        UpcomingSection(
+            R.drawable.ic_add_a_photo to "Attach invoice photo",
+            R.drawable.ic_send to "Submit claim"
+        )
+    }
+
+    val productToDelete = addedProducts.getOrNull(deleteIndex)
+
+    if (productToDelete != null) {
+
+        AlertDialog(
+            onDismissRequest = { deleteIndex = -1 },
+            title = { Text("Delete product?") },
+            text = { Text("${productToDelete.productName} will be removed from this claim.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        addedProducts.removeAt(deleteIndex)
+
+                        if (editingIndex == deleteIndex) {
+                            resetProductForm()
+                        } else if (editingIndex > deleteIndex) {
+                            // The product being edited moved up one place
+                            editingIndex--
+                        }
+
+                        deleteIndex = -1
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteIndex = -1 }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ProductRow(
+    item: AdjustmentProduct,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Column {
+
+        // On its own line so long medicine names are not broken up
+        Text(
+            text = item.productName,
+            style = MaterialTheme.typography.titleSmall
         )
 
+        Row(verticalAlignment = Alignment.CenterVertically) {
+
+            Text(
+                text = "${item.salesQty} sold at ${formatPercent(item.adjustmentPercent)}%",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = 8.dp)
+                    .semantics(mergeDescendants = true) {},
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    text = item.adjustmentQty.toString(),
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.End
+                )
+                Text(
+                    text = "adj. qty",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            IconButton(onClick = onEdit) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_edit),
+                    contentDescription = "Edit ${item.productName}",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            IconButton(onClick = onDelete) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_delete),
+                    contentDescription = "Delete ${item.productName}",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InvoiceDateButton(
+    date: LocalDate,
+    onDateChange: (LocalDate) -> Unit
+) {
+    var showPicker by rememberSaveable { mutableStateOf(false) }
+
+    OutlinedButton(
+        onClick = { showPicker = true },
+        shape = MaterialTheme.shapes.extraSmall,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Invoice date",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = date.formatBs(),
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Text(
+                text = date.formatAd(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Icon(
+            painter = painterResource(R.drawable.ic_calendar_today),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    if (showPicker) {
+        NepaliDatePickerDialog(
+            initialDate = date,
+            onDismiss = { showPicker = false },
+            onConfirm = {
+                onDateChange(it)
+                showPicker = false
+            }
+        )
     }
 }

@@ -10,6 +10,8 @@ import com.pharmaflow.ams.viewmodel.AdjustmentViewModel
 import com.pharmaflow.ams.viewmodel.AdjustmentViewModelFactory
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import com.pharmaflow.ams.adjustment.AdjustmentScreen
 import com.pharmaflow.ams.dashboard.DashboardScreen
 import com.pharmaflow.ams.ui.theme.PharmaFlowAMSTheme
@@ -26,10 +28,7 @@ class MainActivity : ComponentActivity() {
                 applicationContext
             )
 
-            val repository = AdjustmentRepository(
-                adjustmentDao = database.adjustmentDao(),
-                sequenceDao = database.sequenceDao()
-            )
+            val repository = AdjustmentRepository(database)
 
             val adjustmentViewModel: AdjustmentViewModel = viewModel(
                 factory = AdjustmentViewModelFactory(
@@ -38,53 +37,57 @@ class MainActivity : ComponentActivity() {
             )
             PharmaFlowAMSTheme {
 
-                var currentScreen by remember {
+                var currentScreen by rememberSaveable {
                     mutableStateOf("dashboard")
                 }
-                var adjustmentNo by remember {
+
+                var adjustmentDate by rememberSaveable {
                     mutableStateOf("")
                 }
 
-                var adjustmentDate by remember {
+                var territory by rememberSaveable {
                     mutableStateOf("")
                 }
 
-                var territory by remember {
+                var stockist by rememberSaveable {
                     mutableStateOf("")
                 }
 
-                var stockist by remember {
-                    mutableStateOf("")
-                }
+                // Keeps what was typed on each screen when moving between them
+                val screenStates = rememberSaveableStateHolder()
 
-                when (currentScreen) {
+                screenStates.SaveableStateProvider(currentScreen) {
 
-                    "dashboard" -> DashboardScreen(
-                        onNewAdjustmentClick = {
-                            currentScreen = "adjustment"
-                        }
-                    )
+                    when (currentScreen) {
 
-                    "adjustment" -> AdjustmentScreen(
-                        onNextClick = { no, date, selectedTerritory, selectedStockist ->
-
-                            adjustmentNo = no
-                            adjustmentDate = date
-                            territory = selectedTerritory
-                            stockist = selectedStockist
-
-                            currentScreen = "claim"
-                        }
-                    )
-                    "claim" -> ClaimEntryScreen(
-                            viewModel = adjustmentViewModel,
-                    adjustmentNo = adjustmentNo,
-                    adjustmentDate = adjustmentDate,
-                    territory = territory,
-                    stockist = stockist
+                        "dashboard" -> DashboardScreen(
+                            onNewAdjustmentClick = {
+                                screenStates.removeState("adjustment")
+                                screenStates.removeState("claim")
+                                currentScreen = "adjustment"
+                            }
                         )
 
+                        "adjustment" -> AdjustmentScreen(
+                            onNextClick = { date, selectedTerritory, selectedStockist ->
 
+                                adjustmentDate = date
+                                territory = selectedTerritory
+                                stockist = selectedStockist
+
+                                currentScreen = "claim"
+                            },
+                            onBack = { currentScreen = "dashboard" }
+                        )
+
+                        "claim" -> ClaimEntryScreen(
+                            viewModel = adjustmentViewModel,
+                            adjustmentDate = adjustmentDate,
+                            territory = territory,
+                            stockist = stockist,
+                            onBack = { currentScreen = "adjustment" }
+                        )
+                    }
                 }
 
             }

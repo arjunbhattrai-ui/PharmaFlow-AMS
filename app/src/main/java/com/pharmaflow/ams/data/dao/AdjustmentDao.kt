@@ -29,6 +29,9 @@ interface AdjustmentDao {
     @Query("SELECT * FROM adjustments ORDER BY id DESC")
     suspend fun getAllAdjustments(): List<AdjustmentEntity>
 
+    @Query("SELECT adjustmentNo FROM adjustments")
+    suspend fun getAdjustmentNumbers(): List<String>
+
     @Query("SELECT * FROM adjustments WHERE id = :id")
     suspend fun getAdjustmentById(
         id: Int

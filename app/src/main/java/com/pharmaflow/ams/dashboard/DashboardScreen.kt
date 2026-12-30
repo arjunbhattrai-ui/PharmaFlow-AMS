@@ -1,90 +1,57 @@
 package com.pharmaflow.ams.dashboard
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.pharmaflow.ams.R
+import com.pharmaflow.ams.ui.components.AppScreen
+import com.pharmaflow.ams.ui.components.UpcomingSection
 
 @Composable
 fun DashboardScreen(
     onNewAdjustmentClick: () -> Unit
 ) {
+    AppScreen(title = "PharmaFlow AMS") {
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(
-                start = 16.dp,
-                end = 16.dp,
-                top = 16.dp,
-                bottom = 12.dp
-            ),
+        Surface(
+            onClick = onNewAdjustmentClick,
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.primary
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(painterResource(R.drawable.ic_post_add), contentDescription = null)
 
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "New adjustment",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        text = "Record a chemist's claim",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
 
-        Text(
-            text = "PharmaFlow AMS",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold
-        )
+                Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null)
+            }
+        }
 
-        DashboardCard(
-            title = "📋 New Adjustment",
-            onClick = onNewAdjustmentClick
-        )
-
-        DashboardCard(
-            title = "📂 Pending Adjustments"
-        )
-
-        DashboardCard(
-            title = "💰 Settlement"
-        )
-
-        DashboardCard(
-            title = "📊 Reports"
-        )
-    }
-}
-
-@Composable
-fun DashboardCard(
-    title: String,
-    onClick: () -> Unit = {}
-) {
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
-    ) {
-
-        Text(
-            text = title,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(
-                horizontal = 16.dp,
-                vertical = 14.dp
-            )
+        UpcomingSection(
+            R.drawable.ic_pending_actions to "Pending adjustments",
+            R.drawable.ic_payments to "Settlement",
+            R.drawable.ic_bar_chart to "Reports"
         )
     }
 }
