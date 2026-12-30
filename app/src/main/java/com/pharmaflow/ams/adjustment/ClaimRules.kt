@@ -2,8 +2,6 @@ package com.pharmaflow.ams.adjustment
 
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.time.DateTimeException
-import java.time.LocalDate
 
 /** Whole number above zero, or null if the text is not a valid sales quantity. */
 fun parseSalesQty(text: String): Int? =
@@ -20,14 +18,6 @@ fun calculateAdjustmentQty(salesQty: Int, percent: Double): Int =
         .divide(BigDecimal(100), 0, RoundingMode.DOWN)
         .toInt()
 
-fun isValidDate(day: String, month: String, year: String): Boolean {
-    val d = day.trim().toIntOrNull() ?: return false
-    val m = month.trim().toIntOrNull() ?: return false
-    val y = year.trim().toIntOrNull()?.takeIf { it in 2000..2100 } ?: return false
-    return try {
-        LocalDate.of(y, m, d)
-        true
-    } catch (e: DateTimeException) {
-        false
-    }
-}
+/** 10.0 is shown as 10, and 2.5 stays 2.5. */
+fun formatPercent(percent: Double): String =
+    BigDecimal.valueOf(percent).stripTrailingZeros().toPlainString()

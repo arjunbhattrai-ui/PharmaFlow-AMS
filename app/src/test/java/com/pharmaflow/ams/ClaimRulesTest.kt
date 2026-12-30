@@ -31,10 +31,9 @@ class ClaimRulesTest {
     }
 
     @Test
-    fun dateMustExist() {
-        assertTrue(isValidDate("29", "2", "2028"))
-        assertFalse(isValidDate("31", "2", "2026"))
-        assertFalse(isValidDate("", "2", "2026"))
-        assertFalse(isValidDate("1", "2", "26"))
+    fun percentIsShownWithoutTrailingZeros() {
+        assertEquals("10", formatPercent(10.0))
+        assertEquals("2.5", formatPercent(2.5))
+        assertEquals("100", formatPercent(100.0))
     }
 }
