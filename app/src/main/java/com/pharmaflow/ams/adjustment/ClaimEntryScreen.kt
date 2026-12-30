@@ -23,6 +23,9 @@ import androidx.compose.ui.unit.dp
 import com.pharmaflow.ams.R
 import com.pharmaflow.ams.data.entity.AdjustmentEntity
 import com.pharmaflow.ams.data.entity.AdjustmentProductEntity
+import com.pharmaflow.ams.date.NepaliDatePickerDialog
+import com.pharmaflow.ams.date.formatAd
+import com.pharmaflow.ams.date.formatBs
 import com.pharmaflow.ams.ui.components.AppScreen
 import com.pharmaflow.ams.ui.components.DetailRow
 import com.pharmaflow.ams.ui.components.FormField
@@ -31,7 +34,6 @@ import com.pharmaflow.ams.ui.components.UpcomingSection
 import com.pharmaflow.ams.viewmodel.AdjustmentViewModel
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
 // Lets the product list survive screen rotation
 private val productListSaver = listSaver<SnapshotStateList<AdjustmentProduct>, Any>(
@@ -156,6 +158,7 @@ fun ClaimEntryScreen(
                     stockist = stockist,
                     chemist = chemist.trim(),
                     invoiceNo = invoiceNo.trim(),
+                    // Stored in the international calendar, like drafts from older versions
                     invoiceDay = invoiceDate.dayOfMonth,
                     invoiceMonth = invoiceDate.monthValue,
                     invoiceYear = invoiceDate.year,
@@ -471,7 +474,6 @@ private fun ProductRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InvoiceDateButton(
     date: LocalDate,
@@ -497,8 +499,13 @@ private fun InvoiceDateButton(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = date.format(DateTimeFormatter.ofPattern("dd MMM yyyy")),
+                text = date.formatBs(),
                 style = MaterialTheme.typography.bodyLarge
+            )
+            Text(
+                text = date.formatAd(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         Icon(
@@ -509,31 +516,13 @@ private fun InvoiceDateButton(
     }
 
     if (showPicker) {
-
-        // The picker works in UTC milliseconds
-        val state = rememberDatePickerState(
-            initialSelectedDateMillis = date.toEpochDay() * MILLIS_PER_DAY
-        )
-
-        DatePickerDialog(
-            onDismissRequest = { showPicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        state.selectedDateMillis?.let {
-                            onDateChange(LocalDate.ofEpochDay(Math.floorDiv(it, MILLIS_PER_DAY)))
-                        }
-                        showPicker = false
-                    }
-                ) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPicker = false }) { Text("Cancel") }
+        NepaliDatePickerDialog(
+            initialDate = date,
+            onDismiss = { showPicker = false },
+            onConfirm = {
+                onDateChange(it)
+                showPicker = false
             }
-        ) {
-            DatePicker(state = state)
-        }
+        )
     }
 }
-
-private const val MILLIS_PER_DAY = 86_400_000L

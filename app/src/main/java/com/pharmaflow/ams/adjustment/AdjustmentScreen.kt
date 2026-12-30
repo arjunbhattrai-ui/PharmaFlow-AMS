@@ -9,13 +9,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.pharmaflow.ams.date.formatAd
+import com.pharmaflow.ams.date.formatBs
 import com.pharmaflow.ams.ui.components.AppScreen
 import com.pharmaflow.ams.ui.components.DetailRow
 import com.pharmaflow.ams.ui.components.FormField
 import com.pharmaflow.ams.ui.components.Section
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.LocalDate
 
 @Composable
 fun AdjustmentScreen(
@@ -32,10 +32,7 @@ fun AdjustmentScreen(
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var showLeaveDialog by rememberSaveable { mutableStateOf(false) }
 
-    val currentDate = SimpleDateFormat(
-        "dd MMM yyyy",
-        Locale.getDefault()
-    ).format(Date())
+    val today = LocalDate.now()
 
     fun leave() {
         if (territory.isBlank() && stockist.isBlank()) onBack() else showLeaveDialog = true
@@ -52,7 +49,7 @@ fun AdjustmentScreen(
                     if (territory.isBlank() || stockist.isBlank()) {
                         showErrors = true
                     } else {
-                        onNextClick(currentDate, territory.trim(), stockist.trim())
+                        onNextClick(today.formatAd(), territory.trim(), stockist.trim())
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
@@ -88,7 +85,8 @@ fun AdjustmentScreen(
         }
 
         Section {
-            DetailRow("Date", currentDate)
+            DetailRow("Date", today.formatBs())
+            DetailRow("International date", today.formatAd())
             DetailRow("Adjustment no.", "Given when saved")
         }
     }
